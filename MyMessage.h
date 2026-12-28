@@ -62,10 +62,10 @@
 
 #define MAX_MESSAGE_SIZE                    V2_MYS_HEADER_MAX_MESSAGE_SIZE	//!< The maximum size of a message (including header)
 #define HEADER_SIZE                         V2_MYS_HEADER_SIZE	//!< The size of the header
-#define MAX_PAYLOAD_SIZE                    (MAX_MESSAGE_SIZE - HEADER_SIZE) //!< The maximum size of a payload depends on #MAX_MESSAGE_SIZE and #HEADER_SIZE
+#define MY_MAX_PAYLOAD_SIZE                 (MAX_MESSAGE_SIZE - HEADER_SIZE) //!< The maximum size of a payload depends on #MAX_MESSAGE_SIZE and #HEADER_SIZE
 
 // deprecated in 3.0.0
-#define MAX_PAYLOAD                         MAX_PAYLOAD_SIZE //!< \deprecated in 3.0.0 The maximum size of a payload depends on #MAX_MESSAGE_SIZE and #HEADER_SIZE
+#define MAX_PAYLOAD                         MY_MAX_PAYLOAD_SIZE //!< \deprecated in 3.0.0 The maximum size of a payload depends on #MAX_MESSAGE_SIZE and #HEADER_SIZE
 
 /// @brief The command field (message-type) defines the overall properties of a message
 typedef enum {
@@ -295,7 +295,7 @@ class MyMessage
 private:
 	/**
 	 * @brief Convertit la charge utile binaire en texte hexadécimal.
-	 * @param buffer Tampon de sortie d'au moins `2 * MAX_PAYLOAD_SIZE + 1` octets.
+	 * @param buffer Tampon de sortie d'au moins `2 * MY_MAX_PAYLOAD_SIZE + 1` octets.
 	 * @return `buffer`, ou `NULL` si le pointeur fourni est nul.
 	 */
 	char* getCustomString(char *buffer) const;
@@ -322,7 +322,7 @@ public:
 
 	/**
 	 * @brief Convertit une charge utile de flux en chaîne hexadécimale.
-	 * @param buffer Tampon de sortie d'au moins `2 * MAX_PAYLOAD_SIZE + 1` octets.
+	 * @param buffer Tampon de sortie d'au moins `2 * MY_MAX_PAYLOAD_SIZE + 1` octets.
 	 * @return `buffer` si la commande est différente de `C_STREAM`, la chaîne convertie
 	 * pour `C_STREAM`, ou `NULL` si le pointeur fourni est nul.
 	 */
@@ -331,7 +331,7 @@ public:
 	/**
 	 * @brief Convertit la charge utile dans un tampon fourni.
 	 * @param buffer Tampon de sortie, assez grand pour la représentation du type de donnée.
-	 * Une charge utile personnalisée nécessite `2 * MAX_PAYLOAD_SIZE + 1` octets.
+	 * Une charge utile personnalisée nécessite `2 * MY_MAX_PAYLOAD_SIZE + 1` octets.
 	 * @return `buffer`, ou `NULL` si le pointeur fourni est nul.
 	 */
 	char* getString(char *buffer) const;
@@ -447,7 +447,7 @@ public:
 
 	/**
 	 * @brief Définit la longueur de la charge utile.
-	 * @param length Longueur demandée en octets; elle est limitée à `MAX_PAYLOAD_SIZE`.
+	 * @param length Longueur demandée en octets; elle est limitée à `MY_MAX_PAYLOAD_SIZE`.
 	 * @return Référence vers ce message.
 	 */
 	MyMessage& setLength(const uint8_t length);
@@ -579,7 +579,7 @@ public:
 	/**
 	 * @brief Définit la charge utile binaire.
 	 * @param payload Pointeur vers les données à copier.
-	 * @param length Nombre d'octets demandés; la longueur est limitée à `MAX_PAYLOAD_SIZE`.
+	 * @param length Nombre d'octets demandés; la longueur est limitée à `MY_MAX_PAYLOAD_SIZE`.
 	 * @return Référence vers ce message.
 	 */
 	MyMessage& set(const void* payload, const size_t length);
@@ -692,13 +692,13 @@ typedef union {
 			float fValue;
 			uint8_t fPrecision; //!< Number of decimals when serializing
 		};
-		char data[MAX_PAYLOAD_SIZE + 1]; //!< Buffer for raw payload data
+		char data[MY_MAX_PAYLOAD_SIZE + 1]; //!< Buffer for raw payload data
 	} __attribute__((packed)); //!< Doxygen will complain without this comment
 #if defined(__cplusplus) || defined(DOXYGEN)
 } __attribute__((packed));
 #else
 };
-uint8_t array[HEADER_SIZE + MAX_PAYLOAD_SIZE + 1]; //!< buffer for entire message
+uint8_t array[HEADER_SIZE + MY_MAX_PAYLOAD_SIZE + 1]; //!< buffer for entire message
 } __attribute__((packed)) MyMessage;
 #endif
 

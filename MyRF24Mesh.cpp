@@ -78,17 +78,22 @@ bool _sendRoute(MyMessage &message)
 			processReceivedMessage(message);
 			ok = true;
 		}
+		else
+		{
+			const uint8_t *tx_data = &message.last;
+			const uint8_t finalLength = HEADER_SIZE + message.getLength();
+			ok = mesh.write(tx_data, 'T', finalLength, message.getDestination());
+		}
 	}
 	else
 	{
 		const uint8_t *tx_data = &message.last;
 		const uint8_t finalLength = HEADER_SIZE + message.getLength();
 
-		ok = mesh.write(tx_data, 'T', finalLength);
+		ok = mesh.write(tx_data, 'T', finalLength, message.getDestination());
 
 		if (!ok)
 		{
-
 			// If a write fails, check connectivity to the mesh network
 			if (!mesh.ensureConnection())
 			{
@@ -108,11 +113,22 @@ bool _sendRoute(MyMessage &message)
 			{
 				Serial.println("Send fail, Test OK");
 			}
+			Serial.println("Nouvelle tentative d'envoi du message...");
+			ok = mesh.write(tx_data, 'T', finalLength, message.getDestination());
+			if (!ok)
+			{
+				Serial.println("Nouvelle tentative d'envoi du message... FAILED");
+			}
+			else
+			{
+				Serial.print("Send MyMessage 2 OK, taille = ");
+				Serial.println(finalLength);
+			}
 		}
 		else
 		{
-			// Serial.print("Send MyMessage OK, taille = ");
-			// Serial.println(finalLength);
+			Serial.print("Send MyMessage OK, taille = ");
+			Serial.println(finalLength);
 		}
 	}
 	return ok;
@@ -127,6 +143,12 @@ bool _sendRoute(MyMessage &message)
  */
 bool transportHALReceive(MyMessage *messageReceived, uint8_t *buffer, uint8_t msgLength)
 {
+	if (messageReceived == NULL || buffer == NULL ||
+		msgLength < HEADER_SIZE || msgLength > MAX_MESSAGE_SIZE)
+	{
+		return false;
+	}
+	messageReceived->clear();
 	memcpy((char *)&(messageReceived->last), (const char *)buffer, msgLength);
 	return true;
 }
@@ -153,7 +175,7 @@ void processReceivedMessage(MyMessage &message)
 /** @brief Tampon réutilisé pour les lignes MySensors envoyées sur le port série. */
 char _fmtBuffer[MY_GATEWAY_MAX_SEND_LENGTH];
 /** @brief Tampon de conversion du contenu binaire d'un message en texte. */
-char _convBuffer[MAX_PAYLOAD_SIZE * 2 + 1];
+char _convBuffer[MY_MAX_PAYLOAD_SIZE * 2 + 1];
 
 char *protocolMyMessage2Serial(MyMessage &message)
 {
@@ -221,12 +243,6 @@ void setupMyRF24Mesh(uint8_t nodeID)
 	Serial.println(F("Connected to the mesh!"));
 }
 
-/** @brief Message temporaire utilisé pour les paquets reçus du réseau. */
-MyMessage meshReceivedMsg;
-/** @brief Tampon de réception des données RF24Network. */
-uint8_t buffer[MAX_MESSAGE_SIZE];
-/** @brief Message temporaire construit à partir des commandes série. */
-MyMessage _serialMsg;
 /** @brief Horodatage du dernier contrôle périodique de connexion du nœud. */
 uint32_t mesh_timer = 0;
 
@@ -244,10 +260,17 @@ void loopMyRF24Mesh(void)
 
 		if (dataSize > 0)
 		{
-			network.read(header, buffer, dataSize);
-			transportHALReceive(&meshReceivedMsg, buffer, (uint8_t)dataSize);
-			messageReceived = true;
-			// Serial.println(header.toString());
+			if (dataSize >= HEADER_SIZE && dataSize <= MAX_MESSAGE_SIZE)
+			{
+				_msg.clear();
+				network.read(header, &_msg.last, dataSize);
+				messageReceived = true;
+			}
+			else
+			{
+				uint8_t discard[MAX_MESSAGE_SIZE];
+				network.read(header, discard, sizeof(discard));
+			}
 		}
 	}
 	if (mesh.getNodeID() == GATEWAY_ADDRESS)
@@ -257,18 +280,18 @@ void loopMyRF24Mesh(void)
 		mesh.DHCP();
 		if (messageReceived)
 		{
-			processReceivedMessage(meshReceivedMsg);
+			processReceivedMessage(_msg);
 		}
 		if (gatewayTransportAvailable())
 		{
-			_sendRoute(_serialMsg);
+			_sendRoute(_msgTmp);
 		}
 	}
 	else
 	{
 		if (messageReceived)
 		{
-			receive(meshReceivedMsg);
+			receive(_msg);
 		}
 		if (millis() - mesh_timer > 30000)
 		{
@@ -289,6 +312,7 @@ bool protocolSerial2MyMessage(MyMessage &message, char *inputString)
 	char *str, *p;
 	uint8_t index = 0;
 	mysensors_command_t command = C_INVALID_7;
+	message.clear();
 	message.setSender(GATEWAY_ADDRESS);
 	message.setLast(GATEWAY_ADDRESS);
 	message.setEcho(false);
@@ -302,22 +326,67 @@ bool protocolSerial2MyMessage(MyMessage &message, char *inputString)
 		switch (index)
 		{
 		case 0: // Radio id (destination)
-			message.setDestination(atoi(str));
-			break;
-		case 1: // Child id
-			message.setSensor(atoi(str));
-			break;
-		case 2: // Message type
-			command = static_cast<mysensors_command_t>(atoi(str));
-			message.setCommand(command);
-			break;
-		case 3: // Should we request echo from destination?
-			message.setRequestEcho(atoi(str) ? 1 : 0);
-			break;
-		case 4: // Data type
-			message.setType(atoi(str));
-			break;
+		{
+			char *end = NULL;
+			const long value = strtol(str, &end, 10);
+			if (end == str || *end != '\0' || value < 0 || value > UINT8_MAX)
+			{
+				return false;
+			}
+			message.setDestination((uint8_t)value);
 		}
+		break;
+		case 1: // Child id
+		{
+			char *end = NULL;
+			const long value = strtol(str, &end, 10);
+			if (end == str || *end != '\0' || value < 0 || value > UINT8_MAX)
+			{
+				return false;
+			}
+			message.setSensor((uint8_t)value);
+		}
+		break;
+		case 2: // Message type
+		{
+			char *end = NULL;
+			const long value = strtol(str, &end, 10);
+			if (end == str || *end != '\0' || value < C_PRESENTATION ||
+				value > C_STREAM)
+			{
+				return false;
+			}
+			command = static_cast<mysensors_command_t>(value);
+			message.setCommand(command);
+		}
+		break;
+		case 3: // Should we request echo from destination?
+		{
+			char *end = NULL;
+			const long value = strtol(str, &end, 10);
+			if (end == str || *end != '\0' || (value != 0 && value != 1))
+			{
+				return false;
+			}
+			message.setRequestEcho(value == 1);
+		}
+		break;
+		case 4: // Data type
+		{
+			char *end = NULL;
+			const long value = strtol(str, &end, 10);
+			if (end == str || *end != '\0' || value < 0 || value > UINT8_MAX)
+			{
+				return false;
+			}
+			message.setType((uint8_t)value);
+		}
+		break;
+		}
+	}
+	if (index != 5)
+	{
+		return false;
 	}
 	// payload
 	if (str == NULL)
@@ -328,15 +397,43 @@ bool protocolSerial2MyMessage(MyMessage &message, char *inputString)
 	else if (command == C_STREAM)
 	{
 		// stream payload
-		uint8_t bvalue[MAX_PAYLOAD_SIZE];
+		uint8_t *bvalue = static_cast<uint8_t *>(message.getCustom());
 		uint8_t blen = 0;
-		while (*str)
+		char *value = str;
+		const size_t rawLength = strlen(value);
+		if (rawLength > 0 &&
+			(value[rawLength - 1] == '\r' || value[rawLength - 1] == '\n'))
+		{
+			value[rawLength - 1] = '\0';
+		}
+		const size_t payloadLength = strlen(value);
+		if ((payloadLength & 1u) != 0u)
+		{
+			return false;
+		}
+		while (blen < MY_MAX_PAYLOAD_SIZE && value[blen * 2] != '\0')
 		{
 			uint8_t val;
-			val = convertH2I(*str++) << 4;
-			val += convertH2I(*str++);
+			const char high = value[blen * 2];
+			const char low = value[(blen * 2) + 1];
+			const bool highValid = (high >= '0' && high <= '9') ||
+								   (high >= 'a' && high <= 'f') ||
+								   (high >= 'A' && high <= 'F');
+			const bool lowValid = (low >= '0' && low <= '9') ||
+								  (low >= 'a' && low <= 'f') ||
+								  (low >= 'A' && low <= 'F');
+			if (!highValid || !lowValid)
+			{
+				return false;
+			}
+			val = convertH2I(high) << 4;
+			val += convertH2I(low);
 			bvalue[blen] = val;
 			blen++;
+		}
+		if (payloadLength / 2u > MY_MAX_PAYLOAD_SIZE)
+		{
+			return false;
 		}
 		message.set(bvalue, blen);
 	}
@@ -345,14 +442,15 @@ bool protocolSerial2MyMessage(MyMessage &message, char *inputString)
 		// regular payload
 		char *value = str;
 		// Remove trailing carriage return and newline character (if it exists)
-		const uint8_t lastCharacter = strlen(value) - 1;
-		if (value[lastCharacter] == '\r' || value[lastCharacter] == '\n')
+		const size_t valueLength = strlen(value);
+		if (valueLength > 0 &&
+			(value[valueLength - 1] == '\r' || value[valueLength - 1] == '\n'))
 		{
-			value[lastCharacter] = '\0';
+			value[valueLength - 1] = '\0';
 		}
 		message.set(value);
 	}
-	return (index == 5);
+	return true;
 }
 
 /** @brief Tampon de réception des commandes sur le port série. */
@@ -373,7 +471,7 @@ bool gatewayTransportAvailable(void)
 			if (inChar == '\n')
 			{
 				_serialInputString[_serialInputPos] = 0;
-				const bool ok = protocolSerial2MyMessage(_serialMsg, _serialInputString);
+				const bool ok = protocolSerial2MyMessage(_msgTmp, _serialInputString);
 				_serialInputPos = 0;
 				return ok;
 			}

@@ -53,7 +53,7 @@ extern RF24Mesh mesh;
  * @brief Max buffersize needed for messages coming from controller.
  */
 #ifndef MY_GATEWAY_MAX_RECEIVE_LENGTH
-#define MY_GATEWAY_MAX_RECEIVE_LENGTH (100u)
+#define MY_GATEWAY_MAX_RECEIVE_LENGTH (64u)
 #endif
 
 /**
@@ -61,7 +61,7 @@ extern RF24Mesh mesh;
  * @brief Taille maximale du tampon des messages envoyés sur le port série.
  */
 #ifndef MY_GATEWAY_MAX_SEND_LENGTH
-#define MY_GATEWAY_MAX_SEND_LENGTH (120u)
+#define MY_GATEWAY_MAX_SEND_LENGTH (64u)
 #endif
 
 /**
