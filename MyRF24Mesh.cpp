@@ -47,6 +47,28 @@ bool sendSketchInfo(const char *name, const char *version, const bool requestEch
 	return result;
 }
 
+#if !defined(__linux__)
+bool sendSketchInfo(const __FlashStringHelper *name,
+					const __FlashStringHelper *version,
+					const bool requestEcho)
+{
+	bool result = true;
+	if (name)
+	{
+		result &= _sendRoute(build(_msgTmp, GATEWAY_ADDRESS, NODE_SENSOR_ID, C_INTERNAL, I_SKETCH_NAME,
+								   requestEcho)
+								 .set(name));
+	}
+	if (version)
+	{
+		result &= _sendRoute(build(_msgTmp, GATEWAY_ADDRESS, NODE_SENSOR_ID, C_INTERNAL, I_SKETCH_VERSION,
+								   requestEcho)
+								 .set(version));
+	}
+	return result;
+}
+#endif
+
 bool present(const uint8_t childSensorId, const mysensors_sensor_t sensorType,
 			 const char *description,
 			 const bool requestEcho)
@@ -56,6 +78,18 @@ bool present(const uint8_t childSensorId, const mysensors_sensor_t sensorType,
 							requestEcho)
 						  .set(childSensorId == NODE_SENSOR_ID ? MYSENSORS_LIBRARY_VERSION : description));
 }
+
+#if !defined(__linux__)
+bool present(const uint8_t childSensorId, const mysensors_sensor_t sensorType,
+			 const __FlashStringHelper *description,
+			 const bool requestEcho)
+{
+	return _sendRoute(build(_msgTmp, GATEWAY_ADDRESS, childSensorId, C_PRESENTATION,
+							static_cast<uint8_t>(sensorType),
+							requestEcho)
+						  .set(childSensorId == NODE_SENSOR_ID ? F(MYSENSORS_LIBRARY_VERSION) : description));
+}
+#endif
 
 bool send(MyMessage &message, const bool requestEcho)
 {

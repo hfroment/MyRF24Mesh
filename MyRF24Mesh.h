@@ -151,6 +151,11 @@ static inline MyMessage& build(MyMessage &msg, const uint8_t destination, const 
 bool present(const uint8_t sensorId, const mysensors_sensor_t sensorType,
              const char *description = "",
              const bool requestEcho = false);
+#if !defined(__linux__)
+bool present(const uint8_t sensorId, const mysensors_sensor_t sensorType,
+             const __FlashStringHelper *description,
+             const bool requestEcho = false);
+#endif
 
 /**
  * Sends sketch meta information to the gateway. Not mandatory but a nice thing to do.
@@ -163,6 +168,11 @@ bool present(const uint8_t sensorId, const mysensors_sensor_t sensorType,
  * @return true Returns true if message reached the first stop on its way to destination.
  */
 bool sendSketchInfo(const char *name, const char *version, const bool requestEcho = false);
+#if !defined(__linux__)
+bool sendSketchInfo(const __FlashStringHelper *name,
+                    const __FlashStringHelper *version,
+                    const bool requestEcho = false);
+#endif
 
 /**
  * Sends a message to gateway or one of the other nodes in the radio network
